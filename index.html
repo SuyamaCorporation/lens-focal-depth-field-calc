@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>レンズ 焦点距離 被写界深度 計算機</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen">
+<div class="max-w-2xl mx-auto px-4 py-8">
+  <h1 class="text-2xl font-bold text-indigo-400 mb-2">レンズ 被写界深度 計算機</h1>
+  <p class="text-gray-400 text-sm mb-6">Depth of Field Calculator</p>
+
+  <div class="bg-gray-800 rounded-xl p-6 mb-6 space-y-4">
+    <div>
+      <label for="sensor" class="block text-sm font-medium text-gray-300 mb-1">センサーサイズ</label>
+      <select id="sensor" aria-label="センサーサイズ選択" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <option value="0.029">Full Frame (35mm) — CoC 0.029mm</option>
+        <option value="0.019">APS-C — CoC 0.019mm</option>
+        <option value="0.015">Micro Four Thirds (MFT) — CoC 0.015mm</option>
+        <option value="0.011">1 inch — CoC 0.011mm</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="focal" class="block text-sm font-medium text-gray-300 mb-1">焦点距離: <span id="focal-val">50</span> mm</label>
+      <input id="focal" type="range" min="8" max="800" value="50" aria-label="焦点距離 (8-800mm)" class="w-full accent-indigo-500">
+    </div>
+
+    <div>
+      <label for="aperture" class="block text-sm font-medium text-gray-300 mb-1">絞り値 (f-stop)</label>
+      <select id="aperture" aria-label="絞り値選択" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <option value="1.0">f/1.0</option>
+        <option value="1.2">f/1.2</option>
+        <option value="1.4">f/1.4</option>
+        <option value="1.8">f/1.8</option>
+        <option value="2.0">f/2.0</option>
+        <option value="2.8" selected>f/2.8</option>
+        <option value="4.0">f/4.0</option>
+        <option value="5.6">f/5.6</option>
+        <option value="8.0">f/8.0</option>
+        <option value="11">f/11</option>
+        <option value="16">f/16</option>
+        <option value="22">f/22</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="distance" class="block text-sm font-medium text-gray-300 mb-1">被写体距離: <span id="dist-val">3.0</span> m</label>
+      <input id="distance" type="range" min="0.1" max="100" step="0.1" value="3.0" aria-label="被写体距離 (0.1-100m)" class="w-full accent-indigo-500">
+    </div>
+  </div>
+
+  <div class="bg-gray-800 rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-semibold text-indigo-300 mb-4">計算結果</h2>
+    <div class="grid grid-cols-2 gap-4">
+      <div class="bg-gray-700 rounded-lg p-3">
+        <div class="text-xs text-gray-400 mb-1">過焦点距離</div>
+        <div id="hyperfocal" class="text-xl font-bold text-yellow-400">—</div>
+        <div class="text-xs text-gray-400">Hyperfocal Distance</div>
+      </div>
+      <div class="bg-gray-700 rounded-lg p-3">
+        <div class="text-xs text-gray-400 mb-1">被写界深度 合計</div>
+        <div id="total-dof" class="text-xl font-bold text-green-400">—</div>
+        <div class="text-xs text-gray-400">Total DoF</div>
+      </div>
+      <div class="bg-gray-700 rounded-lg p-3">
+        <div class="text-xs text-gray-400 mb-1">手前限界</div>
+        <div id="near-limit" class="text-xl font-bold text-blue-400">—</div>
+        <div class="text-xs text-gray-400">Near Limit</div>
+      </div>
+      <div class="bg-gray-700 rounded-lg p-3">
+        <div class="text-xs text-gray-400 mb-1">奥限界</div>
+        <div id="far-limit" class="text-xl font-bold text-purple-400">—</div>
+        <div class="text-xs text-gray-400">Far Limit</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-gray-800 rounded-xl p-6">
+    <h2 class="text-lg font-semibold text-indigo-300 mb-4">被写界深度 ダイアグラム</h2>
+    <div class="relative h-16 rounded-lg overflow-hidden" id="dof-diagram" aria-label="被写界深度ゾーン図">
+      <div id="bar-out-of-focus-left" class="absolute top-0 bottom-0 bg-gray-600 flex items-center justify-center">
+        <span class="text-xs text-gray-300 px-1 truncate">ボケ</span>
+      </div>
+      <div id="bar-dof" class="absolute top-0 bottom-0 bg-indigo-500 flex items-center justify-center">
+        <span class="text-xs text-white font-bold px-1 truncate">被写界深度</span>
+      </div>
+      <div id="bar-out-of-focus-right" class="absolute top-0 bottom-0 bg-gray-600 flex items-center justify-center">
+        <span class="text-xs text-gray-300 px-1 truncate">ボケ</span>
+      </div>
+      <div id="bar-subject" class="absolute top-0 bottom-0 w-1 bg-yellow-400" style="transform:translateX(-50%)">
+      </div>
+    </div>
+    <div class="flex justify-between text-xs text-gray-400 mt-1">
+      <span>カメラ</span>
+      <span id="diagram-near" class="text-blue-400">—</span>
+      <span id="diagram-subject" class="text-yellow-400">被写体</span>
+      <span id="diagram-far" class="text-purple-400">—</span>
+      <span>∞</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+function fmt(meters) {
+  if (!isFinite(meters)) return '∞';
+  if (meters >= 1000) return (meters / 1000).toFixed(2) + ' km';
+  if (meters >= 1) return meters.toFixed(2) + ' m';
+  return (meters * 100).toFixed(1) + ' cm';
+}
+
+function calculate() {
+  const coc = parseFloat(document.getElementById('sensor').value);
+  const f = parseFloat(document.getElementById('focal').value);
+  const N = parseFloat(document.getElementById('aperture').value);
+  const d = parseFloat(document.getElementById('distance').value);
+
+  document.getElementById('focal-val').textContent = f;
+  document.getElementById('dist-val').textContent = d.toFixed(1);
+
+  const H = (f * f) / (N * coc) / 1000 + f / 1000;
+  const near = (d * (H - f / 1000)) / (H + d - 2 * f / 1000);
+  let far;
+  if (d >= H - f / 1000) {
+    far = Infinity;
+  } else {
+    far = (d * (H - f / 1000)) / (H - d);
+  }
+  const totalDof = isFinite(far) ? far - near : Infinity;
+
+  document.getElementById('hyperfocal').textContent = fmt(H);
+  document.getElementById('near-limit').textContent = fmt(near);
+  document.getElementById('far-limit').textContent = fmt(far);
+  document.getElementById('total-dof').textContent = fmt(totalDof);
+  document.getElementById('diagram-near').textContent = fmt(near);
+  document.getElementById('diagram-subject').textContent = fmt(d) + ' (被写体)';
+  document.getElementById('diagram-far').textContent = fmt(far);
+
+  updateDiagram(near, d, far);
+  saveSettings();
+}
+
+function updateDiagram(near, subject, far) {
+  const displayMax = isFinite(far) ? Math.max(far * 1.2, subject * 1.5) : subject * 3;
+  const pctNear = Math.max(0, Math.min(100, (near / displayMax) * 100));
+  const pctSubject = Math.max(0, Math.min(100, (subject / displayMax) * 100));
+  const pctFar = isFinite(far) ? Math.min(100, (far / displayMax) * 100) : 95;
+
+  const left = document.getElementById('bar-out-of-focus-left');
+  const dofBar = document.getElementById('bar-dof');
+  const right = document.getElementById('bar-out-of-focus-right');
+  const subjectBar = document.getElementById('bar-subject');
+
+  left.style.left = '0%';
+  left.style.width = pctNear + '%';
+  dofBar.style.left = pctNear + '%';
+  dofBar.style.width = (pctFar - pctNear) + '%';
+  right.style.left = pctFar + '%';
+  right.style.width = (100 - pctFar) + '%';
+  subjectBar.style.left = pctSubject + '%';
+}
+
+function saveSettings() {
+  const s = {
+    sensor: document.getElementById('sensor').value,
+    focal: document.getElementById('focal').value,
+    aperture: document.getElementById('aperture').value,
+    distance: document.getElementById('distance').value
+  };
+  localStorage.setItem('dof_settings', JSON.stringify(s));
+}
+
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem('dof_settings'));
+    if (!s) return;
+    if (s.sensor) document.getElementById('sensor').value = s.sensor;
+    if (s.focal) document.getElementById('focal').value = s.focal;
+    if (s.aperture) document.getElementById('aperture').value = s.aperture;
+    if (s.distance) document.getElementById('distance').value = s.distance;
+  } catch(e) {}
+}
+
+['sensor','focal','aperture','distance'].forEach(id => {
+  document.getElementById(id).addEventListener('input', calculate);
+  document.getElementById(id).addEventListener('change', calculate);
+});
+
+loadSettings();
+calculate();
+</script>
+</body>
+</html>
